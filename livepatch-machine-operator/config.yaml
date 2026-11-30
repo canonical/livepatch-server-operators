@@ -35,7 +35,7 @@ options:
 
       Only takes effect when greater than concurrency-limit. Up to
       burst-limit - concurrency-limit requests are then queued, each for at
-      most 10 seconds, before being rejected with HTTP 429.
+      most 10 seconds, before being rejected with HTTP 503.
 
       When burst-limit is less than or equal to concurrency-limit, there is
       no queue and requests over concurrency-limit are rejected immediately.
