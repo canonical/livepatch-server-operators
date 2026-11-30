@@ -409,7 +409,7 @@ class LivepatchCharm(paas_charm.go.Charm):
         lacks the endpoint) is still running and never replays it for the new charm.
         This is only an issue when refreshing from the pre-12-factor charm to the new charm, however
         this issue prevents refreshing the charm without downtime.
-        TODO: Remove this helper once https://github.com/canonical/paas-charm/issues/427 is resolved. 
+        TODO: Remove this helper once https://github.com/canonical/paas-charm/issues/427 is resolved.
         """
         if not self.unit.is_leader() or self._secret_storage.is_initialized:
             return
