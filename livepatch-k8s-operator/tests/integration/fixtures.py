@@ -15,7 +15,6 @@ from helpers import (
     APP_PORT,
     BLOCKED_STATUS,
     DB_ENDPOINT,
-    LEGACY_DB_ENDPOINT,
     POSTGRESQL_CHANNEL,
     POSTGRESQL_NAME,
     fast_forward,
@@ -25,6 +24,7 @@ from helpers import (
 logger = logging.getLogger(__name__)
 
 JAMMY = "ubuntu@22.04"
+NOBLE = "ubuntu@24.04"
 
 CHARM_CONFIG = {
     "patch-storage.type": "postgres",
@@ -49,8 +49,9 @@ def deploy_package(
     juju: jubilant.Juju,
     charm: Optional[pathlib.Path] = None,
     app_image_resource: Optional[str] = None,
-    integrate: bool = True,
     channel: Optional[str] = None,
+    base: str = JAMMY,
+    integrate: bool = True,
 ) -> None:
     """Deploy the application and its dependencies.
 
@@ -60,13 +61,13 @@ def deploy_package(
         app_image_resource: Value for the `app-image` resource: an image reference, or a
             path to a Juju OCI credentials file. Required unless `channel` is given.
         channel: if given, the charm is deployed from this Charmhub channel (instead of the local charm).
+        base: base to deploy the charm from `channel` on; ignored for local deploys.
         integrate: if False, stop once the application is blocked on its missing database,
             without relating it to PostgreSQL.
     """
     if channel:
         logger.info("Deploying the charm from Charmhub channel %s", channel)
-        juju.deploy(APP_NAME, APP_NAME, channel=channel, config=CHARM_CONFIG, num_units=1, base=JAMMY)
-        db_endpoint = LEGACY_DB_ENDPOINT
+        juju.deploy(APP_NAME, APP_NAME, channel=channel, config=CHARM_CONFIG, num_units=1, base=base)
     else:
         assert charm is not None, "charm is required for local deploys"
         assert app_image_resource, f"a {APP_IMAGE_RESOURCE!r} value is required for local deploys"
@@ -82,7 +83,6 @@ def deploy_package(
             num_units=1,
             resources={APP_IMAGE_RESOURCE: app_image_resource},
         )
-        db_endpoint = DB_ENDPOINT
 
     juju.deploy(POSTGRESQL_NAME, POSTGRESQL_NAME, base=JAMMY, channel=POSTGRESQL_CHANNEL, trust=True)
 
@@ -95,7 +95,7 @@ def deploy_package(
             return
 
         logger.info("Making relations")
-        perform_livepatch_integrations(juju, db_endpoint)
+        perform_livepatch_integrations(juju, DB_ENDPOINT)
 
         # The charm automatically triggers schema upgrade after the integrations are made.
         # So, we should wait for an active state.
@@ -109,6 +109,8 @@ def deploy_package_if_needed(
     charm: Optional[pathlib.Path] = None,
     app_image_resource: Optional[str] = None,
     channel: Optional[str] = None,
+    base: str = JAMMY,
+    integrate: bool = True,
 ) -> None:
     """Deploy the application and its dependencies only if not already deployed."""
     if APP_NAME in juju.status().apps:
@@ -119,7 +121,9 @@ def deploy_package_if_needed(
         juju,
         charm=charm,
         app_image_resource=app_image_resource,
+        integrate=integrate,
         channel=channel,
+        base=base,
     )
 
 

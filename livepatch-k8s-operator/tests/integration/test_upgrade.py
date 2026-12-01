@@ -10,13 +10,14 @@ import time
 import jubilant
 import pytest
 import requests
-from fixtures import deploy_package, perform_livepatch_integrations
+from fixtures import NOBLE, deploy_package, perform_livepatch_integrations
 from helpers import ACTIVE_STATUS, APP_IMAGE_RESOURCE, APP_NAME, APP_PORT, DB_ENDPOINT, wait_for_apps
 
 logger = logging.getLogger(__name__)
 
 # The upgrade test runs two upgrade tests.
-# 1. Upgrade from the latest *published* stable release to the locally built charm.
+# 1. Upgrade from the latest *published* stable release to the locally built charm. The stable
+#    release is deployed on 24.04.
 # 2. Upgrade from the pre-12-factor charm to the locally built charm. This test deploys
 #    the pre-12-factor charm without the database relation and then upgrades it to the locally built charm.
 #    The relation is left out because the pre-12-factor charm's `database` endpoint was renamed to
@@ -41,7 +42,7 @@ def _assert_app_is_up(juju: jubilant.Juju) -> None:
 @pytest.mark.juju_setup
 def test_deploy_current_stable(juju: jubilant.Juju):
     """Deploy the current stable release and check it is up."""
-    deploy_package(juju, channel="latest/stable")
+    deploy_package(juju, channel="latest/stable", base=NOBLE)
 
     logger.info("Getting model status")
     _assert_app_is_up(juju)
