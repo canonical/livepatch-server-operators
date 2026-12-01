@@ -21,6 +21,31 @@ juju deploy canonical-livepatch-server-k8s
 The charm configures a Pebble HTTP readiness check that probes the Livepatch
 server's `/debug/info` endpoint once per minute.
 
+
+## Upgrading from the pre-12-factor charm
+
+### Remove the database relation first
+
+The [legacy Livepatch Server K8s charm's](https://charmhub.io/canonical-livepatch-server-k8s?channel=legacy/edge) `database` endpoint was renamed to `postgresql`, so Juju refuses to refresh while it is related (`cannot upgrade application ... would break relation "<app>:database postgresql-k8s:database"`). Remove the relation before refreshing, then integrate PostgreSQL again through the new endpoint. Back up the database first.
+The same applies to the legacy `log-proxy` and `send-traces` endpoints (now `logging` and `tracing`), if they are related. 
+
+```sh
+juju remove-relation canonical-livepatch-server:database postgresql-k8s:database
+# refresh the charm
+juju integrate canonical-livepatch-server:postgresql postgresql-k8s:database
+```
+
+### Legacy containers
+
+On Juju 3.6 (and 4.0), refreshing from the [legacy Livepatch Server K8s charm](https://charmhub.io/canonical-livepatch-server-k8s?channel=legacy/edge) leaves its `livepatch` and `livepatch-schema-upgrade` containers in the StatefulSet ([juju/juju#22433](https://github.com/juju/juju/issues/22433)), which makes the pod crash-loop. The charm removes them itself, but patching the StatefulSet requires cluster access. If the unit shows `Upgrade blocked: run 'juju trust <app> --scope=cluster' to remove legacy containers`, grant it, wait for the status to clear, then revoke it:
+
+```sh
+juju trust canonical-livepatch-server --scope=cluster
+juju trust canonical-livepatch-server --scope=cluster --remove
+```
+
+If the unit is still blocked after trusting, run `juju run canonical-livepatch-server/leader restart`. Deployments that don't have the legacy containers, including new deployments, never need `--trust`.
+
 ## Integrations
 
 ### Database
