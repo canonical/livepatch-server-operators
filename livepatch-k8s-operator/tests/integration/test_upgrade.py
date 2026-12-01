@@ -67,7 +67,7 @@ def test_upgrade(juju: jubilant.Juju, charm: pathlib.Path, app_image_resource: s
 # Juju 3.6 does not remove the stable charm's `livepatch` and `livepatch-schema-upgrade`
 # containers from the StatefulSet on refresh (https://github.com/juju/juju/issues/22433);
 # the charm removes them itself once it is trusted. The tests below expect that behaviour,
-# so they fail on a Juju release that already prunes the containers on refresh.
+# so the tests that need the trust flow are skipped on a Juju release that already prunes the containers on refresh.
 # They use their own model (`k8s_juju`), independent of the tests above.
 
 LEGACY_CHANNEL = "legacy/edge"  # the pre-12-factor charm; latest/stable also carries 12-factor releases
@@ -93,12 +93,28 @@ def _container_names(juju: jubilant.Juju, resource: str) -> set[str]:
     return set(out.split())
 
 
+def _has_legacy_containers(juju: jubilant.Juju, *resources: str) -> bool:
+    """Whether any of the given resources (the StatefulSet template and/or the pod) has a legacy container."""
+    return any(LEGACY_CONTAINERS & _container_names(juju, resource) for resource in resources)
+
+
+def _legacy_containers_pruned_by_juju(juju: jubilant.Juju) -> bool:
+    """Whether Juju has already refreshed the app to the local charm and left no legacy container behind."""
+    if not juju.status().apps[APP_NAME].charm.startswith("local:"):
+        return False
+    try:
+        return not _has_legacy_containers(juju, STATEFULSET, POD)
+    except subprocess.CalledProcessError:
+        # The pod briefly does not exist while the StatefulSet rolls out.
+        return False
+
+
 def _wait_for_no_legacy_containers(juju: jubilant.Juju, timeout: float = 300) -> None:
     """Wait until neither the StatefulSet template nor the pod has a legacy container."""
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         try:
-            if not any(LEGACY_CONTAINERS & _container_names(juju, resource) for resource in (STATEFULSET, POD)):
+            if not _has_legacy_containers(juju, STATEFULSET, POD):
                 return
         except subprocess.CalledProcessError:
             # The pod briefly does not exist while the StatefulSet rolls out.
@@ -124,13 +140,17 @@ def test_refresh_blocks_until_trusted(k8s_juju: jubilant.Juju, charm: pathlib.Pa
     # failing to start) instead of a Blocked charm status.
     deadline = time.monotonic() + 600
     while TRUST_MESSAGE not in k8s_juju.debug_log(limit=5000):
+        if _legacy_containers_pruned_by_juju(k8s_juju):
+            pytest.skip("Juju already removes the legacy containers on refresh, so there is nothing to trust")
         assert time.monotonic() < deadline, "the charm did not ask to be trusted"
         time.sleep(10)
-    assert LEGACY_CONTAINERS & _container_names(k8s_juju, STATEFULSET)
+    assert _has_legacy_containers(k8s_juju, STATEFULSET)
 
 
 def test_trust_removes_legacy_containers(k8s_juju: jubilant.Juju):
     """Trusting the application lets the charm remove the legacy containers, and trust can then be revoked."""
+    if not _has_legacy_containers(k8s_juju, STATEFULSET):
+        pytest.skip("Juju already removes the legacy containers on refresh, so there is nothing to trust")
     k8s_juju.trust(APP_NAME, scope="cluster")
 
     _wait_for_no_legacy_containers(k8s_juju)
@@ -150,4 +170,4 @@ def test_upgraded_charm_is_functional(k8s_juju: jubilant.Juju):
     k8s_juju.config(APP_NAME, {"server.log-level": "debug"})
     wait_for_apps(k8s_juju, [APP_NAME], status=ACTIVE_STATUS, timeout=300)
     for resource in (STATEFULSET, POD):
-        assert not LEGACY_CONTAINERS & _container_names(k8s_juju, resource)
+        assert not _has_legacy_containers(k8s_juju, resource)
