@@ -64,6 +64,7 @@ def _patched_make_database_requirers(
 paas_charm.databases.make_database_requirers = _patched_make_database_requirers
 paas_charm.charm.make_database_requirers = _patched_make_database_requirers
 
+from legacy_containers import NotTrustedError, remove_legacy_containers
 from livepatch_common.config import SECRET_FALLBACK_OPTIONS, SECRET_GROUPS, SECRET_VALUE_KEY
 from livepatch_common.config_migration import handle_migration_action
 from livepatch_common.contracts import get_machine_token, get_proxy_dict, get_resource_token
@@ -371,6 +372,7 @@ class LivepatchCharm(paas_charm.go.Charm):
         self.framework.observe(self.on[CVE_CATALOG_RELATION].relation_broken, self._on_reconcile)
         self.framework.observe(self.on[SEND_OTLP_RELATION].relation_changed, self._on_reconcile)
         self.framework.observe(self.on[SEND_OTLP_RELATION].relation_broken, self._on_reconcile)
+        self.framework.observe(self.on.upgrade_charm, self._on_reconcile)
 
         self.framework.observe(self.on.get_resource_token_action, self._on_get_resource_token)
         self.framework.observe(self.on.schema_upgrade_action, self._on_schema_upgrade)
@@ -385,6 +387,8 @@ class LivepatchCharm(paas_charm.go.Charm):
         Args:
             rerun_migrations: whether it is necessary to run the migrations again.
         """
+        if not self._remove_legacy_containers():
+            return
         if self._container.can_connect():
             try:
                 self._update_trusted_ca_certs(self._container)
@@ -397,6 +401,27 @@ class LivepatchCharm(paas_charm.go.Charm):
             self.update_app_and_unit_status(ops.MaintenanceStatus(AWAIT_OTEL_METRICS_DATA))
             return
         super().restart(rerun_migrations=rerun_migrations)
+
+    def _remove_legacy_containers(self) -> bool:
+        """Remove the pre-12-factor charm's containers left in the StatefulSet by `juju refresh`.
+
+        Runs on every unit, not just the leader. The patch is idempotent,
+        and a unit whose pod has no legacy container does nothing.
+        See `legacy_containers.py` for why this is needed.
+
+        Returns:
+            False if the charm lacks the permission to do so and is now blocked, otherwise True.
+        """
+        try:
+            remove_legacy_containers(self.app.name, self.model.name, self.unit.name.replace("/", "-"))
+        except NotTrustedError:
+            message = f"Upgrade blocked: run 'juju trust {self.app.name} --scope=cluster' to remove legacy containers"
+            # Juju sometimes shows the pod's error (e.g. the legacy containers in ImagePullBackOff or crash-looping)
+            # instead of a Blocked status, so also log the instruction.
+            logger.error(message)
+            self.update_app_and_unit_status(ops.BlockedStatus(message))
+            return False
+        return True
 
     def _create_app(self) -> paas_charm.app.App:
         """Build the App instance used to configure the Pebble service.
