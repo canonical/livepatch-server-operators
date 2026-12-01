@@ -34,16 +34,19 @@ class FakeClient:
         FakeClient.calls = []
 
     def get(self, res, name, namespace=None):
+        """Return the unit's pod with the configured containers."""
         FakeClient.calls.append(("get", res, name, namespace))
         return Pod(spec=PodSpec(containers=[K8sContainer(name=n) for n in FakeClient.pod_containers]))
 
     def patch(self, res, name, obj, *, namespace=None, patch_type=None):
+        """Record the patch, failing with `patch_error` if set."""
         FakeClient.calls.append(("patch", res, name, obj, namespace, patch_type))
         if FakeClient.patch_error:
             raise FakeClient.patch_error
 
 
 def api_error(code: int) -> ApiError:
+    """Build a Kubernetes API error with the given HTTP status code."""
     return ApiError(status=Status(code=code, message="boom"))
 
 
@@ -58,6 +61,7 @@ def k8s(monkeypatch):
 
 
 def patches(k8s) -> list[tuple]:
+    """Return the StatefulSet patches the fake client received."""
     return [call for call in k8s.calls if call[0] == "patch"]
 
 
@@ -166,6 +170,37 @@ def test_other_errors_do_not_fail_the_hook(context, base_state, k8s, error):
 
     state_out = context.run(context.on.config_changed(), testing.State(**base_state))
 
+    assert state_out.unit_status == testing.ActiveStatus()
+
+
+@pytest.mark.parametrize("error", [api_error(500), RuntimeError("connection refused")])
+def test_failed_removal_logs_how_to_retry(context, base_state, k8s, caplog, error):
+    """arrange: unit with legacy containers, and the patch fails for a reason other than permissions.
+    act: config-changed.
+    assert: the log tells the operator to run the restart action on this unit to retry.
+    """
+    k8s.pod_containers = ["app", "livepatch"]
+    k8s.patch_error = error
+
+    context.run(context.on.config_changed(), testing.State(**base_state))
+
+    assert f"juju run {APP_NAME}/0 restart" in caplog.text
+
+
+def test_failed_pod_read_does_not_fail_the_hook(context, base_state, k8s, caplog):
+    """arrange: unit whose own pod cannot be read.
+    act: config-changed.
+    assert: the failure is logged with how to retry, and the charm is active.
+    """
+
+    def failing_get(*_args, **_kwargs):
+        raise api_error(500)
+
+    k8s.get = staticmethod(failing_get)
+
+    state_out = context.run(context.on.config_changed(), testing.State(**base_state))
+
+    assert f"juju run {APP_NAME}/0 restart" in caplog.text
     assert state_out.unit_status == testing.ActiveStatus()
 
 

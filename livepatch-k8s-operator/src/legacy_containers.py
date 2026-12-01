@@ -31,6 +31,12 @@ class NotTrustedError(Exception):
     """The charm is not allowed to patch its StatefulSet (missing `juju trust`)."""
 
 
+def _retry_hint(pod_name: str) -> str:
+    """Tell the operator how to retry the removal on this unit, which is not necessarily the leader."""
+    unit = "/".join(pod_name.rsplit("-", 1))
+    return f"if the pod keeps failing, run `juju run {unit} restart` to retry"
+
+
 def remove_legacy_containers(app_name: str, namespace: str, pod_name: str) -> None:
     """Remove the legacy containers from the application's StatefulSet.
 
@@ -62,7 +68,7 @@ def remove_legacy_containers(app_name: str, namespace: str, pod_name: str) -> No
         # A missing pod or StatefulSet leaves nothing to clean up, so it is not worth logging.
         # Any other API error is logged only; the next reconcile retries.
         if exc.status.code != HTTP_NOT_FOUND:
-            logger.warning("could not remove legacy containers: %s", exc)
-    except Exception:  # pylint: disable=broad-exception-caught
+            logger.error("could not remove legacy containers: %s; %s", exc, _retry_hint(pod_name))
+    except Exception as exc:  # pylint: disable=broad-exception-caught
         # Never fail a hook over this; the next hook retries.
-        logger.exception("could not remove legacy containers")
+        logger.exception("could not remove legacy containers: %s; %s", exc, _retry_hint(pod_name))
