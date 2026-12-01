@@ -49,21 +49,23 @@ def deploy_package(
     juju: jubilant.Juju,
     charm: Optional[pathlib.Path] = None,
     app_image_resource: Optional[str] = None,
-    use_current_stable: bool = False,
+    integrate: bool = True,
+    channel: Optional[str] = None,
 ) -> None:
     """Deploy the application and its dependencies.
 
     Args:
         juju: Juju instance operating on the target (K8s) model.
-        charm: Path of the local charm; required unless `use_current_stable`.
+        charm: Path of the local charm; required unless `channel` is given.
         app_image_resource: Value for the `app-image` resource: an image reference, or a
-            path to a Juju OCI credentials file. Required unless `use_current_stable`.
-        use_current_stable: if True, the current latest stable release of the charm is
-            deployed (instead of the local charm).
+            path to a Juju OCI credentials file. Required unless `channel` is given.
+        channel: if given, the charm is deployed from this Charmhub channel (instead of the local charm).
+        integrate: if False, stop once the application is blocked on its missing database,
+            without relating it to PostgreSQL.
     """
-    if use_current_stable:
-        logger.info("Deploying current stable release")
-        juju.deploy(APP_NAME, APP_NAME, config=CHARM_CONFIG, num_units=1, base=JAMMY)
+    if channel:
+        logger.info("Deploying the charm from Charmhub channel %s", channel)
+        juju.deploy(APP_NAME, APP_NAME, channel=channel, config=CHARM_CONFIG, num_units=1, base=JAMMY)
         db_endpoint = LEGACY_DB_ENDPOINT
     else:
         assert charm is not None, "charm is required for local deploys"
@@ -89,6 +91,8 @@ def deploy_package(
         wait_for_apps(juju, [POSTGRESQL_NAME], status=ACTIVE_STATUS, timeout=600)
         logger.info(f"Waiting for {APP_NAME}")
         wait_for_apps(juju, [APP_NAME], status=BLOCKED_STATUS, timeout=600)
+        if not integrate:
+            return
 
         logger.info("Making relations")
         perform_livepatch_integrations(juju, db_endpoint)
@@ -104,7 +108,7 @@ def deploy_package_if_needed(
     juju: jubilant.Juju,
     charm: Optional[pathlib.Path] = None,
     app_image_resource: Optional[str] = None,
-    use_current_stable: bool = False,
+    channel: Optional[str] = None,
 ) -> None:
     """Deploy the application and its dependencies only if not already deployed."""
     if APP_NAME in juju.status().apps:
@@ -115,7 +119,7 @@ def deploy_package_if_needed(
         juju,
         charm=charm,
         app_image_resource=app_image_resource,
-        use_current_stable=use_current_stable,
+        channel=channel,
     )
 
 
