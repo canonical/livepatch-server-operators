@@ -1,4 +1,4 @@
-# Copy the shared modules and dashboards into the charm trees before packing
+# Copy the shared modules, dashboards and alert rules into the charm trees before packing
 # or running tests. Charmcraft builds operate inside the charm directory and
 # cannot reference paths outside it, so the shared sources are staged here.
 
@@ -22,6 +22,10 @@ sync:
 	@mkdir -p $(K8S)/src $(K8S)/cos_custom/grafana_dashboards $(MACHINE)/src/grafana_dashboards
 	@cp $(SHARED)/grafana_dashboards/*.json $(K8S)/cos_custom/grafana_dashboards/
 	@cp $(SHARED)/grafana_dashboards/*.json $(MACHINE)/src/grafana_dashboards/
+	@rm -rf $(K8S)/src/prometheus_alert_rules $(MACHINE)/src/prometheus_alert_rules $(K8S)/cos_custom/prometheus_alert_rules
+	@cp -r $(SHARED)/prometheus_alert_rules $(K8S)/src/prometheus_alert_rules
+	@cp -r $(SHARED)/prometheus_alert_rules $(MACHINE)/src/prometheus_alert_rules
+	@cp -r $(SHARED)/prometheus_alert_rules $(K8S)/cos_custom/prometheus_alert_rules
 
 pack: sync
 	cd $(K8S) && CHARMCRAFT_ENABLE_EXPERIMENTAL_EXTENSIONS=true charmcraft pack

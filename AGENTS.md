@@ -6,6 +6,7 @@
 - `livepatch-machine-operator/`: machine Juju charm.
 - `shared/livepatch_common/`: shared Python package used by both charms.
 - `shared/grafana_dashboards/`: dashboards shared by both charms.
+- `shared/prometheus_alert_rules/`: Prometheus alert rules shared by both charms.
 - `shared/tests/`: tests for shared code.
 
 Charmcraft packages only files inside each charm directory. The generated synced
@@ -15,6 +16,9 @@ copies are:
 - `livepatch-machine-operator/src/livepatch_common/`
 - `livepatch-k8s-operator/cos_custom/grafana_dashboards/`
 - `livepatch-machine-operator/src/grafana_dashboards/`
+- `livepatch-k8s-operator/src/prometheus_alert_rules/`
+- `livepatch-machine-operator/src/prometheus_alert_rules/`
+- `livepatch-k8s-operator/cos_custom/prometheus_alert_rules/`
 
 Do not edit those synced copies directly. Edit `shared/`, then run `make sync`.
 
