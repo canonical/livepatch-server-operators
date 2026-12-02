@@ -85,7 +85,7 @@ CONTAINERS_JSONPATH = {
 def _container_names(juju: jubilant.Juju, resource: str) -> set[str]:
     """Return the container names of the app's StatefulSet template or of its first pod."""
     out = subprocess.run(
-        ["kubectl", "get", resource, "-n", juju.model, "-o", f"jsonpath={CONTAINERS_JSONPATH[resource]}"],
+        ["kubectl", "get", resource, "-n", (juju.model or "").split(":")[-1], "-o", f"jsonpath={CONTAINERS_JSONPATH[resource]}"],
         capture_output=True,
         encoding="utf-8",
         check=True,
