@@ -20,6 +20,7 @@ from .conftest import (
     SCHEMA_TOOL_PATH,
     SECRET_STORAGE_KEY,
     SERVICE_NAME,
+    URL_TEMPLATE_CONFIG,
     metrics_db_relation,
 )
 
@@ -89,6 +90,19 @@ def test_missing_postgresql_relation_blocks_without_crashing(context, base_state
     assert "postgresql" in state_out.unit_status.message
 
 
+def test_missing_url_template_blocks_without_starting_workload(context, base_state):
+    """arrange: all integrations ready but `server.url-template` unset.
+    act: config-changed.
+    assert: the charm is blocked on the url-template option instead of starting a server that exits on startup.
+    """
+    state_in = dataclasses.replace(testing.State(**base_state), config={})
+
+    state_out = context.run(context.on.config_changed(), state_in)
+
+    assert isinstance(state_out.unit_status, testing.BlockedStatus)
+    assert "server.url-template" in state_out.unit_status.message
+
+
 def test_swift_temp_url_key_secret_overrides_plaintext(context, base_state):
     """arrange: both the plaintext swift-temp-url-key and its secret sibling are set.
     act: config-changed.
@@ -98,6 +112,7 @@ def test_swift_temp_url_key_secret_overrides_plaintext(context, base_state):
     state_in = dataclasses.replace(
         testing.State(**base_state),
         config={
+            **URL_TEMPLATE_CONFIG,
             "patch-storage.swift-temp-url-key": "plaintext-temp-url-key",
             "patch-storage.swift-temp-url-key-secret": secret.id,
         },
@@ -115,7 +130,9 @@ def test_patch_storage_postgres_falls_back_to_main_db(context, base_state):
     act: config-changed.
     assert: LP_PATCH_STORAGE_POSTGRES_CONNECTION_STRING falls back to the main DB DSN.
     """
-    state_in = dataclasses.replace(testing.State(**base_state), config={"patch-storage.type": "postgres"})
+    state_in = dataclasses.replace(
+        testing.State(**base_state), config={**URL_TEMPLATE_CONFIG, "patch-storage.type": "postgres"}
+    )
 
     state_out = context.run(context.on.config_changed(), state_in)
 
@@ -133,6 +150,7 @@ def test_patch_storage_postgres_respects_explicit_connection_string(context, bas
     state_in = dataclasses.replace(
         testing.State(**base_state),
         config={
+            **URL_TEMPLATE_CONFIG,
             "patch-storage.type": "postgres",
             "patch-storage.postgres-connection-string": explicit_dsn,
         },
@@ -489,7 +507,9 @@ def test_otel_metrics_enabled_without_relation_enters_maintenance(context, base_
     act: config-changed.
     assert: the charm holds in maintenance without applying the workload environment.
     """
-    state_in = dataclasses.replace(testing.State(**base_state), config={"otel-metrics.enabled": True})
+    state_in = dataclasses.replace(
+        testing.State(**base_state), config={**URL_TEMPLATE_CONFIG, "otel-metrics.enabled": True}
+    )
 
     state_out = context.run(context.on.config_changed(), state_in)
 
@@ -512,7 +532,7 @@ def test_otel_metrics_enabled_with_incomplete_relation_enters_maintenance(contex
     state_in = dataclasses.replace(
         testing.State(**base_state),
         relations=set(base_state["relations"]) | {relation},
-        config={"otel-metrics.enabled": True},
+        config={**URL_TEMPLATE_CONFIG, "otel-metrics.enabled": True},
     )
 
     state_out = context.run(context.on.relation_changed(relation), state_in)
@@ -536,7 +556,7 @@ def test_otel_metrics_enabled_with_complete_relation_reaches_active(context, bas
     state_in = dataclasses.replace(
         testing.State(**base_state),
         relations=set(base_state["relations"]) | {relation},
-        config={"otel-metrics.enabled": True},
+        config={**URL_TEMPLATE_CONFIG, "otel-metrics.enabled": True},
     )
 
     state_out = context.run(context.on.relation_changed(relation), state_in)
@@ -567,7 +587,9 @@ def test_ingress_non_legacy_value_does_not_configure_nginx_route(context, base_s
     act: config-changed.
     assert: `_update_ingress_method` leaves `_configured_ingress` unset.
     """
-    state_in = dataclasses.replace(testing.State(**base_state), config={"ingress-interface": "ingress"})
+    state_in = dataclasses.replace(
+        testing.State(**base_state), config={**URL_TEMPLATE_CONFIG, "ingress-interface": "ingress"}
+    )
 
     with context(context.on.config_changed(), state_in) as manager:
         manager.run()
@@ -595,7 +617,7 @@ def test_ca_cert_pushed_and_trust_store_refreshed(context, base_state):
     )
     state_in = dataclasses.replace(
         testing.State(**base_state),
-        config={"contracts.ca": base64.b64encode(cert_pem.encode()).decode()},
+        config={**URL_TEMPLATE_CONFIG, "contracts.ca": base64.b64encode(cert_pem.encode()).decode()},
         containers={container},
     )
 
@@ -612,7 +634,9 @@ def test_ca_cert_malformed_base64_is_logged_and_skipped(context, base_state):
     act: config-changed.
     assert: the charm logs the problem and continues (doesn't crash or block).
     """
-    state_in = dataclasses.replace(testing.State(**base_state), config={"contracts.ca": "not valid base64!!"})
+    state_in = dataclasses.replace(
+        testing.State(**base_state), config={**URL_TEMPLATE_CONFIG, "contracts.ca": "not valid base64!!"}
+    )
 
     state_out = context.run(context.on.config_changed(), state_in)
 
@@ -632,7 +656,7 @@ def test_ca_cert_update_exec_failure_does_not_block_restart(context, base_state)
     )  # no matching Exec registered
     state_in = dataclasses.replace(
         testing.State(**base_state),
-        config={"contracts.ca": base64.b64encode(b"cert-data").decode()},
+        config={**URL_TEMPLATE_CONFIG, "contracts.ca": base64.b64encode(b"cert-data").decode()},
         containers={container},
     )
 
@@ -810,7 +834,9 @@ def test_get_resource_token_action_fails_when_sync_token_already_set(context, ba
     act: get-resource-token action.
     assert: the action fails to avoid clobbering the configured token.
     """
-    state_in = dataclasses.replace(testing.State(**base_state), config={"patch-sync.token": "existing-token"})
+    state_in = dataclasses.replace(
+        testing.State(**base_state), config={**URL_TEMPLATE_CONFIG, "patch-sync.token": "existing-token"}
+    )
 
     with pytest.raises(testing.ActionFailed) as exc_info:
         context.run(context.on.action("get-resource-token", params={"contract-token": "t"}), state_in)

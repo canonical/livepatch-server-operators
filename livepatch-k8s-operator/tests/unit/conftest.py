@@ -21,6 +21,9 @@ APP_NAME = "canonical-livepatch-server-k8s"
 # "secret-storage" peer relation's application databag (framework name is "go").
 SECRET_STORAGE_KEY = "go_secret_key"
 
+# The server refuses to start without `server.url-template`, so every ready state includes it.
+URL_TEMPLATE_CONFIG = {"server.url-template": "https://livepatch.example.com/v1/patches/{filename}"}
+
 # Minimal Pebble base plan simulating what the go-framework rock bakes in: a "go"
 # service definition that paas_charm's App.restart() rewrites in place.
 DEFAULT_LAYER = {
@@ -97,6 +100,7 @@ def base_state() -> dict:
             testing.PeerRelation("secret-storage", local_app_data={SECRET_STORAGE_KEY: "test-secret-key"}),
             postgresql_relation(),
         },
+        "config": dict(URL_TEMPLATE_CONFIG),
         "containers": {testing.Container(APP_CONTAINER, can_connect=True, _base_plan=DEFAULT_LAYER)},
         "model": testing.Model(name="test-model"),
     }
