@@ -416,7 +416,7 @@ class LivepatchCharm(paas_charm.go.Charm):
             False if the charm lacks the permission to do so and is now blocked, otherwise True.
         """
         try:
-            remove_legacy_containers(self.app.name, self.model.name, self.unit.name.replace("/", "-"))
+            remove_legacy_containers(self.app.name, self.model.name, self.unit.name)
         except NotTrustedError:
             message = f"Upgrade blocked: run 'juju trust {self.app.name} --scope=cluster' to remove legacy containers"
             # Juju sometimes shows the pod's error (e.g. the legacy containers in ImagePullBackOff or crash-looping)

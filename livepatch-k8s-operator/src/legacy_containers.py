@@ -31,13 +31,12 @@ class NotTrustedError(Exception):
     """The charm is not allowed to patch its StatefulSet (missing `juju trust`)."""
 
 
-def _retry_hint(pod_name: str) -> str:
+def _retry_hint(unit_name: str) -> str:
     """Tell the operator how to retry the removal on this unit, which is not necessarily the leader."""
-    unit = "/".join(pod_name.rsplit("-", 1))
-    return f"if the pod keeps failing, run `juju run {unit} restart` to retry"
+    return f"if the pod keeps failing, run `juju run {unit_name} restart` to retry"
 
 
-def remove_legacy_containers(app_name: str, namespace: str, pod_name: str) -> None:
+def remove_legacy_containers(app_name: str, namespace: str, unit_name: str) -> None:
     """Remove the legacy containers from the application's StatefulSet.
 
     Reading the unit's own pod is allowed without `juju trust`, so charms that
@@ -47,11 +46,12 @@ def remove_legacy_containers(app_name: str, namespace: str, pod_name: str) -> No
     Args:
         app_name: the application (and StatefulSet) name.
         namespace: the Kubernetes namespace, i.e. the Juju model name.
-        pod_name: the name of this unit's pod.
+        unit_name: the name of this unit, e.g. `app/0`; its pod is named `app-0`.
 
     Raises:
         NotTrustedError: the Kubernetes API denied patching the StatefulSet.
     """
+    pod_name = unit_name.replace("/", "-")
     try:
         client = Client()
         pod = client.get(Pod, pod_name, namespace=namespace)
@@ -60,15 +60,23 @@ def remove_legacy_containers(app_name: str, namespace: str, pod_name: str) -> No
             return
         logger.info("removing legacy containers %s from StatefulSet %s", legacy, app_name)
         patch = {"spec": {"template": {"spec": {"containers": [{"name": n, "$patch": "delete"} for n in legacy]}}}}
-        client.patch(StatefulSet, app_name, patch, namespace=namespace, patch_type=PatchType.STRATEGIC)
+        try:
+            client.patch(StatefulSet, app_name, patch, namespace=namespace, patch_type=PatchType.STRATEGIC)
+        except ApiError as exc:
+            # Only patching the StatefulSet needs trust. A forbidden pod read is handled below
+            # like any other API error and never asks for trust.
+            if exc.status.code == HTTP_FORBIDDEN:
+                raise NotTrustedError(str(exc)) from exc
+            raise
+    except NotTrustedError:
+        raise
     except ApiError as exc:
-        # Not allowed to patch the StatefulSet: the operator must run `juju trust`.
-        if exc.status.code == HTTP_FORBIDDEN:
-            raise NotTrustedError(str(exc)) from exc
         # A missing pod or StatefulSet leaves nothing to clean up, so it is not worth logging.
         # Any other API error is logged only; the next reconcile retries.
         if exc.status.code != HTTP_NOT_FOUND:
-            logger.error("could not remove legacy containers: %s; %s", exc, _retry_hint(pod_name))
+            logger.error("could not remove legacy containers (HTTP %s); %s", exc.status.code, _retry_hint(unit_name))
+            logger.debug("legacy container removal error", exc_info=True)
     except Exception as exc:  # pylint: disable=broad-exception-caught
         # Never fail a hook over this; the next hook retries.
-        logger.exception("could not remove legacy containers: %s; %s", exc, _retry_hint(pod_name))
+        logger.error("could not remove legacy containers (%s); %s", type(exc).__name__, _retry_hint(unit_name))
+        logger.debug("legacy container removal error", exc_info=True)

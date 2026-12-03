@@ -45,8 +45,9 @@ CHARM_CONFIG = {
 }
 
 
-def deploy_package(  # pylint: disable=too-many-positional-arguments
+def deploy_package(
     juju: jubilant.Juju,
+    *,
     charm: Optional[pathlib.Path] = None,
     app_image_resource: Optional[str] = None,
     channel: Optional[str] = None,
@@ -104,8 +105,9 @@ def deploy_package(  # pylint: disable=too-many-positional-arguments
         assert status.apps[APP_NAME].units[f"{APP_NAME}/0"].workload_status.current == ACTIVE_STATUS
 
 
-def deploy_package_if_needed(  # pylint: disable=too-many-positional-arguments
+def deploy_package_if_needed(
     juju: jubilant.Juju,
+    *,
     charm: Optional[pathlib.Path] = None,
     app_image_resource: Optional[str] = None,
     channel: Optional[str] = None,

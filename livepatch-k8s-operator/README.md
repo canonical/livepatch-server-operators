@@ -21,13 +21,12 @@ juju deploy canonical-livepatch-server-k8s
 The charm configures a Pebble HTTP readiness check that probes the Livepatch
 server's `/debug/info` endpoint once per minute.
 
-
 ## Upgrading from the pre-12-factor charm
 
 ### Remove the database relation first
 
 The [legacy Livepatch Server K8s charm's](https://charmhub.io/canonical-livepatch-server-k8s?channel=legacy/edge) `database` endpoint was renamed to `postgresql`, so Juju refuses to refresh while it is related (`cannot upgrade application ... would break relation "<app>:database postgresql-k8s:database"`). Remove the relation before refreshing, then integrate PostgreSQL again through the new endpoint. Back up the database first.
-The same applies to the legacy `log-proxy` and `send-traces` endpoints (now `logging` and `tracing`), if they are related. 
+The same applies to the legacy `log-proxy` and `send-traces` endpoints (now `logging` and `tracing`), if they are related.
 
 ```sh
 juju remove-relation canonical-livepatch-server-k8s:database postgresql-k8s:database

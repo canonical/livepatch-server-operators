@@ -187,6 +187,22 @@ def test_failed_removal_logs_how_to_retry(context, base_state, k8s, caplog, erro
     assert f"juju run {APP_NAME}/0 restart" in caplog.text
 
 
+def test_forbidden_pod_read_does_not_ask_for_trust(context, base_state, k8s):
+    """arrange: unit whose own pod read is forbidden.
+    act: config-changed.
+    assert: the charm does not ask for trust, which is only needed to patch the StatefulSet.
+    """
+
+    def forbidden_get(*_args, **_kwargs):
+        raise api_error(403)
+
+    k8s.get = staticmethod(forbidden_get)
+
+    state_out = context.run(context.on.config_changed(), testing.State(**base_state))
+
+    assert state_out.unit_status == testing.ActiveStatus()
+
+
 def test_failed_pod_read_does_not_fail_the_hook(context, base_state, k8s, caplog):
     """arrange: unit whose own pod cannot be read.
     act: config-changed.
