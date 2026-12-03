@@ -111,6 +111,14 @@ def _legacy_containers_pruned_by_juju(juju: jubilant.Juju) -> bool:
         return False
 
 
+def _unit_error_log(juju: jubilant.Juju) -> str:
+    """Return the whole ERROR-level log of the app's unit.
+
+    Filtering avoids the message, logged once, scrolling out of a fixed-size tail of the model log.
+    """
+    return juju.cli("debug-log", "--replay", "--no-tail", "--level", "ERROR", "--include", f"unit-{APP_NAME}-0")
+
+
 def _wait_for_no_legacy_containers(juju: jubilant.Juju, timeout: float = 300) -> None:
     """Wait until neither the StatefulSet template nor the pod has a legacy container."""
     deadline = time.monotonic() + timeout
@@ -141,7 +149,7 @@ def test_refresh_blocks_until_trusted(k8s_juju: jubilant.Juju, charm: pathlib.Pa
     # The unit log is checked, not the status: Juju shows a pod error (the legacy containers
     # failing to start) instead of a Blocked charm status.
     deadline = time.monotonic() + 600
-    while TRUST_MESSAGE not in k8s_juju.debug_log(limit=5000):
+    while TRUST_MESSAGE not in _unit_error_log(k8s_juju):
         if _legacy_containers_pruned_by_juju(k8s_juju):
             pytest.skip("Juju already removes the legacy containers on refresh, so there is nothing to trust")
         assert time.monotonic() < deadline, "the charm did not ask to be trusted"
