@@ -53,9 +53,9 @@ def api_error(code: int) -> ApiError:
 @pytest.fixture
 def k8s(monkeypatch):
     """Replace lightkube's Client with a recording fake and reset its behaviour."""
-    FakeClient.pod_containers = ["app"]
-    FakeClient.patch_error = None
-    FakeClient.calls = []
+    monkeypatch.setattr(FakeClient, "pod_containers", ["app"])
+    monkeypatch.setattr(FakeClient, "patch_error", None)
+    monkeypatch.setattr(FakeClient, "calls", [], raising=False)
     monkeypatch.setattr(legacy_containers, "Client", FakeClient)
     return FakeClient
 
