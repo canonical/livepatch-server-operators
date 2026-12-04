@@ -7,8 +7,12 @@ import subprocess
 
 import pytest
 import yaml
+from lightkube.models.core_v1 import Container as K8sContainer
+from lightkube.models.core_v1 import PodSpec
+from lightkube.resources.core_v1 import Pod
 from ops import testing
 
+import legacy_containers
 from charm import LivepatchCharm
 
 # The go-framework extension always names the workload container "app" and the
@@ -76,6 +80,23 @@ METRICS_DSN = (
 )
 
 SCHEMA_TOOL_PATH = "/usr/local/bin/livepatch-schema-tool"
+
+
+@pytest.fixture(autouse=True)
+def no_kubernetes_api(monkeypatch):
+    """Keep the legacy-container check of every hook off the real Kubernetes API.
+
+    The fake reports a clean pod; tests of that check override it with their own `Client`.
+    """
+
+    class CleanPodClient:
+        """Fake lightkube client whose pod has no legacy containers."""
+
+        def get(self, *_args, **_kwargs):
+            """Return a pod that only has the app container."""
+            return Pod(spec=PodSpec(containers=[K8sContainer(name=APP_CONTAINER)]))
+
+    monkeypatch.setattr(legacy_containers, "Client", CleanPodClient)
 
 
 @pytest.fixture
