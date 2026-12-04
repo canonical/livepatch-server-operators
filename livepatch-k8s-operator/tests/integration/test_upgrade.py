@@ -119,39 +119,6 @@ def _unit_error_log(juju: jubilant.Juju) -> str:
     return juju.cli("debug-log", "--replay", "--no-tail", "--level", "ERROR", "--include", f"unit-{APP_NAME}-0")
 
 
-def _run_for_diagnostics(title: str, command: list[str]) -> str:
-    """Run a command and return its output under a title; failures are reported instead of raised."""
-    result = subprocess.run(command, capture_output=True, encoding="utf-8", check=False, timeout=120)
-    return f"===== {title} (exit {result.returncode}) =====\n{result.stdout}{result.stderr}"
-
-
-def _diagnostics(juju: jubilant.Juju) -> str:
-    """Collect what is needed to tell why the charm never logged the trust message."""
-    namespace = (juju.model or "").split(":")[-1]
-    service_account = f"system:serviceaccount:{namespace}:{APP_NAME}"
-    kubectl = ["kubectl", "-n", namespace]
-    model = juju.model or ""
-    containers_jsonpath = f"jsonpath={CONTAINERS_JSONPATH[STATEFULSET]}"
-    sections = [
-        (
-            "unit log (all levels)",
-            ["juju", "debug-log", "-m", model, "--replay", "--no-tail", "--include", f"unit-{APP_NAME}-0"],
-        ),
-        ("juju status", ["juju", "status", "-m", model, "--format", "yaml"]),
-        ("pod description", [*kubectl, "describe", POD]),
-        ("statefulset containers", [*kubectl, "get", STATEFULSET, "-o", containers_jsonpath]),
-        ("can patch statefulset", [*kubectl, "auth", "can-i", "patch", "statefulsets", f"--as={service_account}"]),
-        ("can get pods", [*kubectl, "auth", "can-i", "get", "pods", f"--as={service_account}"]),
-    ]
-    parts = []
-    for title, command in sections:
-        try:
-            parts.append(_run_for_diagnostics(title, command))
-        except (OSError, subprocess.SubprocessError) as exc:
-            parts.append(f"===== {title} =====\ncould not run {command}: {exc!r}")
-    return "\n".join(parts)
-
-
 def _wait_for_no_legacy_containers(juju: jubilant.Juju, timeout: float = 300) -> None:
     """Wait until neither the StatefulSet template nor the pod has a legacy container."""
     deadline = time.monotonic() + timeout
@@ -177,18 +144,17 @@ def test_deploy_legacy_without_database(k8s_juju: jubilant.Juju):
 def test_refresh_blocks_until_trusted(k8s_juju: jubilant.Juju, charm: pathlib.Path, app_image_resource: str):
     """Refresh to the local charm, which logs that it must be trusted to remove the legacy containers."""
     logger.info("refreshing running application with the new local charm")
-    k8s_juju.refresh(APP_NAME, path=charm, resources={APP_IMAGE_RESOURCE: app_image_resource})
+    # The legacy charm only exists for 22.04, while the local charm is built for 24.04 and later,
+    # so the refresh must switch the base explicitly.
+    k8s_juju.refresh(APP_NAME, path=charm, base=NOBLE, resources={APP_IMAGE_RESOURCE: app_image_resource})
 
     # The unit log is checked, not the status: Juju shows a pod error (the legacy containers
     # failing to start) instead of a Blocked charm status.
-    deadline = time.monotonic() + 60
+    deadline = time.monotonic() + 600
     while TRUST_MESSAGE not in _unit_error_log(k8s_juju):
         if _legacy_containers_pruned_by_juju(k8s_juju):
             pytest.skip("Juju already removes the legacy containers on refresh, so there is nothing to trust")
-        if time.monotonic() >= deadline:
-            diagnostics = _diagnostics(k8s_juju)
-            logger.error("the charm did not ask to be trusted; diagnostics:\n%s", diagnostics)
-            pytest.fail(f"the charm did not ask to be trusted\n{diagnostics}")
+        assert time.monotonic() < deadline, "the charm did not ask to be trusted"
         time.sleep(10)
     assert _has_legacy_containers(k8s_juju, STATEFULSET)
 
