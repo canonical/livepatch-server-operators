@@ -396,6 +396,9 @@ class LivepatchCharm(paas_charm.go.Charm):
                 return
         if not self.is_ready():
             return
+        if not self.config.get("server.url-template"):
+            self.update_app_and_unit_status(ops.BlockedStatus("server.url-template config not set"))
+            return
         if self.config.get(OTEL_METRICS_ENABLED_OPTION) and self.otel_metrics_endpoint() is None:
             self.update_app_and_unit_status(ops.MaintenanceStatus(AWAIT_OTEL_METRICS_DATA))
             return
