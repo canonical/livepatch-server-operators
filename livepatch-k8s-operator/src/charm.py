@@ -398,7 +398,7 @@ class LivepatchCharm(paas_charm.go.Charm):
             rerun_migrations: whether it is necessary to run the migrations again.
 
         Returns:
-            True if the workload was reconfigured. Otherwise False.
+            True if the workload was reconfigured and the unit is active, otherwise False.
         """
         if not self._remove_legacy_containers():
             return False
@@ -415,7 +415,7 @@ class LivepatchCharm(paas_charm.go.Charm):
             self.update_app_and_unit_status(ops.MaintenanceStatus(AWAIT_OTEL_METRICS_DATA))
             return False
         super().restart(rerun_migrations=rerun_migrations)
-        return True
+        return isinstance(self.unit.status, ops.ActiveStatus)
 
     def _remove_legacy_containers(self) -> bool:
         """Remove the pre-12-factor charm's containers left in the StatefulSet by `juju refresh`.
