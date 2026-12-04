@@ -26,23 +26,21 @@ POD_NAME = f"{APP_NAME}-0"
 class FakeClient:
     """Records lightkube calls; `pod_containers` is what the unit's pod reports."""
 
-    pod_containers: list[str] = ["app"]
-    patch_error: Exception | None = None
-    calls: list[tuple]
-
     def __init__(self):
-        FakeClient.calls = []
+        self.pod_containers: list[str] = ["app"]
+        self.patch_error: Exception | None = None
+        self.calls: list[tuple] = []
 
     def get(self, res, name, namespace=None):
         """Return the unit's pod with the configured containers."""
-        FakeClient.calls.append(("get", res, name, namespace))
-        return Pod(spec=PodSpec(containers=[K8sContainer(name=n) for n in FakeClient.pod_containers]))
+        self.calls.append(("get", res, name, namespace))
+        return Pod(spec=PodSpec(containers=[K8sContainer(name=n) for n in self.pod_containers]))
 
     def patch(self, res, name, obj, *, namespace=None, patch_type=None):
         """Record the patch, failing with `patch_error` if set."""
-        FakeClient.calls.append(("patch", res, name, obj, namespace, patch_type))
-        if FakeClient.patch_error:
-            raise FakeClient.patch_error
+        self.calls.append(("patch", res, name, obj, namespace, patch_type))
+        if self.patch_error:
+            raise self.patch_error
 
 
 def api_error(code: int) -> ApiError:
@@ -51,13 +49,11 @@ def api_error(code: int) -> ApiError:
 
 
 @pytest.fixture
-def k8s(monkeypatch):
-    """Replace lightkube's Client with a recording fake and reset its behaviour."""
-    monkeypatch.setattr(FakeClient, "pod_containers", ["app"])
-    monkeypatch.setattr(FakeClient, "patch_error", None)
-    monkeypatch.setattr(FakeClient, "calls", [], raising=False)
-    monkeypatch.setattr(legacy_containers, "Client", FakeClient)
-    return FakeClient
+def k8s(monkeypatch) -> FakeClient:
+    """Replace lightkube's Client with a recording fake that is private to the test."""
+    fake = FakeClient()
+    monkeypatch.setattr(legacy_containers, "Client", lambda: fake)
+    return fake
 
 
 def patches(k8s) -> list[tuple]:
@@ -196,7 +192,7 @@ def test_forbidden_pod_read_does_not_ask_for_trust(context, base_state, k8s, mon
     def forbidden_get(*_args, **_kwargs):
         raise api_error(403)
 
-    monkeypatch.setattr(k8s, "get", staticmethod(forbidden_get))
+    monkeypatch.setattr(k8s, "get", forbidden_get)
 
     state_out = context.run(context.on.config_changed(), testing.State(**base_state))
 
@@ -212,7 +208,7 @@ def test_failed_pod_read_does_not_fail_the_hook(context, base_state, k8s, caplog
     def failing_get(*_args, **_kwargs):
         raise api_error(500)
 
-    monkeypatch.setattr(k8s, "get", staticmethod(failing_get))
+    monkeypatch.setattr(k8s, "get", failing_get)
 
     state_out = context.run(context.on.config_changed(), testing.State(**base_state))
 
