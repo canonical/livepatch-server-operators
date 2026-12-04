@@ -23,7 +23,6 @@ sync:
 	@cp $(SHARED)/grafana_dashboards/*.json $(K8S)/cos_custom/grafana_dashboards/
 	@cp $(SHARED)/grafana_dashboards/*.json $(MACHINE)/src/grafana_dashboards/
 	@rm -rf $(K8S)/src/prometheus_alert_rules $(MACHINE)/src/prometheus_alert_rules $(K8S)/cos_custom/prometheus_alert_rules
-	@cp -r $(SHARED)/prometheus_alert_rules $(K8S)/src/prometheus_alert_rules
 	@cp -r $(SHARED)/prometheus_alert_rules $(MACHINE)/src/prometheus_alert_rules
 	@cp -r $(SHARED)/prometheus_alert_rules $(K8S)/cos_custom/prometheus_alert_rules
 

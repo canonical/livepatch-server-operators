@@ -66,8 +66,8 @@ make sync
 
 The copies in `livepatch-k8s-operator/src/livepatch_common/`,
 `livepatch-machine-operator/src/livepatch_common/`, and the charms' dashboard
-and alert rule directories are generated. Alert rules are staged in each charm's
-`src/prometheus_alert_rules/` and also in the Kubernetes framework's
+and alert rule directories are generated. Alert rules are staged in the machine
+charm's `src/prometheus_alert_rules/` and the Kubernetes charm's
 `cos_custom/prometheus_alert_rules/`. Edit `shared/`, not the copies, and rerun
 `make sync` after changes.
 

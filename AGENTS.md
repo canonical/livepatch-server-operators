@@ -16,7 +16,6 @@ copies are:
 - `livepatch-machine-operator/src/livepatch_common/`
 - `livepatch-k8s-operator/cos_custom/grafana_dashboards/`
 - `livepatch-machine-operator/src/grafana_dashboards/`
-- `livepatch-k8s-operator/src/prometheus_alert_rules/`
 - `livepatch-machine-operator/src/prometheus_alert_rules/`
 - `livepatch-k8s-operator/cos_custom/prometheus_alert_rules/`
 
