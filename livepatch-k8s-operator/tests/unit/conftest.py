@@ -90,7 +90,10 @@ def no_kubernetes_api(monkeypatch):
     """
 
     class CleanPodClient:
+        """Fake lightkube client whose pod has no legacy containers."""
+
         def get(self, *_args, **_kwargs):
+            """Return a pod that only has the app container."""
             return Pod(spec=PodSpec(containers=[K8sContainer(name=APP_CONTAINER)]))
 
     monkeypatch.setattr(legacy_containers, "Client", CleanPodClient)
