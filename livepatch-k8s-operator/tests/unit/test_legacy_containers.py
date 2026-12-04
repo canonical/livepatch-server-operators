@@ -187,7 +187,7 @@ def test_failed_removal_logs_how_to_retry(context, base_state, k8s, caplog, erro
     assert f"juju run {APP_NAME}/0 restart" in caplog.text
 
 
-def test_forbidden_pod_read_does_not_ask_for_trust(context, base_state, k8s):
+def test_forbidden_pod_read_does_not_ask_for_trust(context, base_state, k8s, monkeypatch):
     """arrange: unit whose own pod read is forbidden.
     act: config-changed.
     assert: the charm does not ask for trust, which is only needed to patch the StatefulSet.
@@ -196,14 +196,14 @@ def test_forbidden_pod_read_does_not_ask_for_trust(context, base_state, k8s):
     def forbidden_get(*_args, **_kwargs):
         raise api_error(403)
 
-    k8s.get = staticmethod(forbidden_get)
+    monkeypatch.setattr(k8s, "get", staticmethod(forbidden_get))
 
     state_out = context.run(context.on.config_changed(), testing.State(**base_state))
 
     assert state_out.unit_status == testing.ActiveStatus()
 
 
-def test_failed_pod_read_does_not_fail_the_hook(context, base_state, k8s, caplog):
+def test_failed_pod_read_does_not_fail_the_hook(context, base_state, k8s, caplog, monkeypatch):
     """arrange: unit whose own pod cannot be read.
     act: config-changed.
     assert: the failure is logged with how to retry, and the charm is active.
@@ -212,7 +212,7 @@ def test_failed_pod_read_does_not_fail_the_hook(context, base_state, k8s, caplog
     def failing_get(*_args, **_kwargs):
         raise api_error(500)
 
-    k8s.get = staticmethod(failing_get)
+    monkeypatch.setattr(k8s, "get", staticmethod(failing_get))
 
     state_out = context.run(context.on.config_changed(), testing.State(**base_state))
 

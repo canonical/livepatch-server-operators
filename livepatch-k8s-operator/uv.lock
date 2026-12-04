@@ -53,7 +53,7 @@ dependencies = [
 requires-dist = [
     { name = "cosl" },
     { name = "email-validator", specifier = ">=2" },
-    { name = "lightkube" },
+    { name = "lightkube", specifier = ">=1,<2" },
     { name = "ops", specifier = "==3.8.2" },
     { name = "ops-lib-pgsql" },
     { name = "paas-charm", specifier = ">=1.0,<2" },
