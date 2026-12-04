@@ -389,21 +389,33 @@ class LivepatchCharm(paas_charm.go.Charm):
         Args:
             rerun_migrations: whether it is necessary to run the migrations again.
         """
+        self._restart(rerun_migrations=rerun_migrations)
+
+    def _restart(self, rerun_migrations: bool = False) -> bool:
+        """Reconfigure the workload, reporting whether it was done.
+
+        Args:
+            rerun_migrations: whether it is necessary to run the migrations again.
+
+        Returns:
+            True if the workload was reconfigured. Otherwise False.
+        """
         if not self._remove_legacy_containers():
-            return
+            return False
         self._ensure_secret_storage_initialized()
         if self._container.can_connect():
             try:
                 self._update_trusted_ca_certs(self._container)
             except CharmConfigInvalidError as exc:
                 self.update_app_and_unit_status(ops.BlockedStatus(str(exc)))
-                return
+                return False
         if not self.is_ready():
-            return
+            return False
         if self.config.get(OTEL_METRICS_ENABLED_OPTION) and self.otel_metrics_endpoint() is None:
             self.update_app_and_unit_status(ops.MaintenanceStatus(AWAIT_OTEL_METRICS_DATA))
-            return
+            return False
         super().restart(rerun_migrations=rerun_migrations)
+        return True
 
     def _remove_legacy_containers(self) -> bool:
         """Remove the pre-12-factor charm's containers left in the StatefulSet by `juju refresh`.
@@ -749,8 +761,10 @@ class LivepatchCharm(paas_charm.go.Charm):
         except ops.SecretNotFoundError:
             self.app.add_secret({"token": resource_token}, label=RESOURCE_TOKEN_SECRET_LABEL)
 
-        self.restart()
-        event.set_results({"result": "resource token set"})
+        result = {"result": "resource token set"}
+        if not self._restart():
+            result["warning"] = f"the workload was not restarted: {self.unit.status.message}"
+        event.set_results(result)
 
     def _on_schema_version(self, event: ops.ActionEvent) -> None:
         """Handle the schema-version action: report whether migrations are pending."""
@@ -806,7 +820,9 @@ class LivepatchCharm(paas_charm.go.Charm):
 
     def _on_restart_action(self, event: ops.ActionEvent) -> None:
         """Handle the restart action: reconfigure and restart the workload."""
-        self.restart()
+        if not self._restart():
+            event.fail(f"the workload was not restarted: {self.unit.status.message}")
+            return
         event.set_results({"result": "restarted"})
 
     def _on_migrate_reactive_config(self, event: ops.ActionEvent) -> None:

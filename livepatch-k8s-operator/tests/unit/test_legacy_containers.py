@@ -234,3 +234,36 @@ def test_unreachable_cluster_does_not_fail_the_hook(context, base_state, monkeyp
     state_out = context.run(context.on.config_changed(), testing.State(**base_state))
 
     assert state_out.unit_status == testing.ActiveStatus()
+
+
+def test_restart_action_fails_without_trust(context, base_state, k8s):
+    """arrange: unit with legacy containers and no permission to patch.
+    act: restart action.
+    assert: the action fails with the `juju trust` instruction instead of reporting a restart.
+    """
+    k8s.pod_containers = ["app", "livepatch"]
+    k8s.patch_error = api_error(403)
+
+    with pytest.raises(testing.ActionFailed) as exc_info:
+        context.run(context.on.action("restart"), testing.State(**base_state))
+
+    assert TRUST_MESSAGE in exc_info.value.message
+
+
+def test_get_resource_token_action_warns_without_trust(context, base_state, k8s, monkeypatch):
+    """arrange: leader unit with legacy containers and no permission to patch.
+    act: get-resource-token action.
+    assert: the token is stored, and the result warns that the workload was not restarted.
+    """
+    k8s.pod_containers = ["app", "livepatch"]
+    k8s.patch_error = api_error(403)
+    monkeypatch.setattr("charm.get_machine_token", lambda *a, **k: "machine-token")
+    monkeypatch.setattr("charm.get_resource_token", lambda *a, **k: "resource-token")
+
+    context.run(
+        context.on.action("get-resource-token", params={"contract-token": "contract-token"}),
+        testing.State(**base_state),
+    )
+
+    assert context.action_results["result"] == "resource token set"
+    assert TRUST_MESSAGE in context.action_results["warning"]
