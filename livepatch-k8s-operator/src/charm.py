@@ -410,7 +410,7 @@ class LivepatchCharm(paas_charm.go.Charm):
                 self.update_app_and_unit_status(ops.BlockedStatus(str(exc)))
                 return False
         if not self.is_ready():
-            return
+            return False
         if not self.config.get("server.url-template"):
             self.update_app_and_unit_status(ops.BlockedStatus("server.url-template config not set"))
             return
