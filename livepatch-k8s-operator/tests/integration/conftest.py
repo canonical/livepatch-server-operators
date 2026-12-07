@@ -8,6 +8,7 @@ import logging
 import os
 import pathlib
 import subprocess
+import zipfile
 from typing import Dict, Iterable, Optional
 
 import jubilant
@@ -63,6 +64,25 @@ def charm() -> pathlib.Path:
     path = _resolve_charm_path(charm_path)
     assert path.is_file(), f"{path} is not a file"
     return path
+
+
+def _charm_manifest(charm: pathlib.Path) -> dict:
+    """Return the parsed `manifest.yaml` from a packed charm archive."""
+    with zipfile.ZipFile(charm) as archive:
+        return yaml.safe_load(archive.read("manifest.yaml"))
+
+
+@pytest.fixture(scope="session")
+def charm_base(charm: pathlib.Path) -> str:
+    """Return the `name@channel` base declared in the charm's manifest."""
+    base = _charm_manifest(charm)["bases"][0]
+    return f"{base['name']}@{base['channel']}"
+
+
+@pytest.fixture(scope="session")
+def charm_arch(charm: pathlib.Path) -> str:
+    """Return the architecture declared in the charm's manifest."""
+    return _charm_manifest(charm)["bases"][0]["architectures"][0]
 
 
 def _resolve_charm_path(charm_path: str) -> pathlib.Path:

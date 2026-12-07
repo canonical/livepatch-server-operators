@@ -32,10 +32,8 @@ WORKLOAD_CONTAINER = "app"
 WORKLOAD_SERVICE = "go"
 APP_PORT = 8080
 
-# Main database endpoint of the local (12-factor) charm, and the legacy name
-# still used by the currently published stable charm on Charmhub.
+# Main database endpoint of the 12-factor charm.
 DB_ENDPOINT = "postgresql"
-LEGACY_DB_ENDPOINT = "database"
 
 # OCI image used for the charm's `app-image` resource. A local charm deploy on
 # a k8s model must always pass this explicitly, so the `upstream-source` in

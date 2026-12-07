@@ -57,6 +57,13 @@ Review the sources instead:
   `artifacts-build-*`) must stay identical to charm-ci's, since
   `opcli artifacts fetch` and the build-failure check depend on them. Any
   workflow that builds or unit-tests a charm must run `make sync` first.
+- **Test state leaking between tests.** Tests must not mutate shared state
+  directly. Patch with `monkeypatch.setattr` (or `patch`/fixtures) so it is
+  undone at teardown. Flag plain assignments such as `obj.attr = ...` when
+  `obj` is a class, module, or other object that outlives the test (for
+  example a fixture that returns a fake class rather than an instance): the
+  override persists and can break later tests. Assignment on a per-test
+  instance is fine.
 
 ## Verifying a change
 
