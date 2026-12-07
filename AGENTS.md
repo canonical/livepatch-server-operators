@@ -54,3 +54,4 @@ definitions in sync when changing charm config.
   by charmcraft, not project code, and are not a style reference.
 - Ignore diffs in synced copies listed above; review the corresponding source in
   `shared/` instead.
+- Before making suggested edits, ensure those changes would pass the linter checks. 
