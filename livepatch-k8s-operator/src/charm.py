@@ -64,6 +64,7 @@ def _patched_make_database_requirers(
 paas_charm.databases.make_database_requirers = _patched_make_database_requirers
 paas_charm.charm.make_database_requirers = _patched_make_database_requirers
 
+from legacy_containers import NotTrustedError, remove_legacy_containers
 from livepatch_common.config import SECRET_FALLBACK_OPTIONS, SECRET_GROUPS, SECRET_VALUE_KEY
 from livepatch_common.config_migration import handle_migration_action
 from livepatch_common.contracts import get_machine_token, get_proxy_dict, get_resource_token
@@ -373,6 +374,7 @@ class LivepatchCharm(paas_charm.go.Charm):
         self.framework.observe(self.on[SEND_OTLP_RELATION].relation_changed, self._on_reconcile)
         self.framework.observe(self.on[SEND_OTLP_RELATION].relation_broken, self._on_reconcile)
         self.framework.observe(self.on.leader_elected, self._on_reconcile)
+        self.framework.observe(self.on.upgrade_charm, self._on_reconcile)
 
         self.framework.observe(self.on.get_resource_token_action, self._on_get_resource_token)
         self.framework.observe(self.on.schema_upgrade_action, self._on_schema_upgrade)
@@ -387,13 +389,26 @@ class LivepatchCharm(paas_charm.go.Charm):
         Args:
             rerun_migrations: whether it is necessary to run the migrations again.
         """
+        self._restart(rerun_migrations=rerun_migrations)
+
+    def _restart(self, rerun_migrations: bool = False) -> bool:
+        """Reconfigure the workload, reporting whether it was done.
+
+        Args:
+            rerun_migrations: whether it is necessary to run the migrations again.
+
+        Returns:
+            True if the workload was reconfigured and the unit is active, otherwise False.
+        """
+        if not self._remove_legacy_containers():
+            return False
         self._ensure_secret_storage_initialized()
         if self._container.can_connect():
             try:
                 self._update_trusted_ca_certs(self._container)
             except CharmConfigInvalidError as exc:
                 self.update_app_and_unit_status(ops.BlockedStatus(str(exc)))
-                return
+                return False
         if not self.is_ready():
             return
         if not self.config.get("server.url-template"):
@@ -401,8 +416,30 @@ class LivepatchCharm(paas_charm.go.Charm):
             return
         if self.config.get(OTEL_METRICS_ENABLED_OPTION) and self.otel_metrics_endpoint() is None:
             self.update_app_and_unit_status(ops.MaintenanceStatus(AWAIT_OTEL_METRICS_DATA))
-            return
+            return False
         super().restart(rerun_migrations=rerun_migrations)
+        return isinstance(self.unit.status, ops.ActiveStatus)
+
+    def _remove_legacy_containers(self) -> bool:
+        """Remove the pre-12-factor charm's containers left in the StatefulSet by `juju refresh`.
+
+        Runs on every unit, not just the leader. The patch is idempotent,
+        and a unit whose pod has no legacy container does nothing.
+        See `legacy_containers.py` for why this is needed.
+
+        Returns:
+            False if the charm lacks the permission to do so and is now blocked, otherwise True.
+        """
+        try:
+            remove_legacy_containers(self.app.name, self.model.name, self.unit.name)
+        except NotTrustedError:
+            message = f"Upgrade blocked: run 'juju trust {self.app.name} --scope=cluster' to remove legacy containers"
+            # Juju sometimes shows the pod's error (e.g. the legacy containers in ImagePullBackOff or crash-looping)
+            # instead of a Blocked status, so also log the instruction.
+            logger.error(message)
+            self.update_app_and_unit_status(ops.BlockedStatus(message))
+            return False
+        return True
 
     def _ensure_secret_storage_initialized(self) -> None:
         """Generate any missing secret-storage key on the leader, keeping existing ones.
@@ -727,8 +764,10 @@ class LivepatchCharm(paas_charm.go.Charm):
         except ops.SecretNotFoundError:
             self.app.add_secret({"token": resource_token}, label=RESOURCE_TOKEN_SECRET_LABEL)
 
-        self.restart()
-        event.set_results({"result": "resource token set"})
+        result = {"result": "resource token set"}
+        if not self._restart():
+            result["warning"] = f"the workload was not restarted: {self.unit.status.message}"
+        event.set_results(result)
 
     def _on_schema_version(self, event: ops.ActionEvent) -> None:
         """Handle the schema-version action: report whether migrations are pending."""
@@ -784,7 +823,9 @@ class LivepatchCharm(paas_charm.go.Charm):
 
     def _on_restart_action(self, event: ops.ActionEvent) -> None:
         """Handle the restart action: reconfigure and restart the workload."""
-        self.restart()
+        if not self._restart():
+            event.fail(f"the workload was not restarted: {self.unit.status.message}")
+            return
         event.set_results({"result": "restarted"})
 
     def _on_migrate_reactive_config(self, event: ops.ActionEvent) -> None:
