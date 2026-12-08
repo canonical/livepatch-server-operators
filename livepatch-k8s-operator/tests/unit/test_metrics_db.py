@@ -7,7 +7,7 @@ import dataclasses
 
 from ops import testing
 
-from .conftest import APP_CONTAINER, METRICS_DSN, SERVICE_NAME, metrics_db_relation
+from .conftest import APP_CONTAINER, METRICS_DSN, SERVICE_NAME, URL_TEMPLATE_CONFIG, metrics_db_relation
 
 
 def test_metrics_db_sets_connection_string_env_var(context, base_state):
@@ -61,6 +61,7 @@ def test_timescale_db_config_options_are_mapped_generically(context, base_state)
         testing.State(**base_state),
         relations=set(base_state["relations"]) | {relation},
         config={
+            **URL_TEMPLATE_CONFIG,
             "timescale-db.enabled": True,
             "timescale-db.connection-pool-max": 20,
             "timescale-db.connection-lifetime-max": "30m",

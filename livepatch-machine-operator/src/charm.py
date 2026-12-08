@@ -155,7 +155,7 @@ class OperatorMachineCharm(CharmBase):
                 metrics_endpoints=[
                     {"path": "/metrics", "port": server_port},
                 ],
-                metrics_rules_dir="./src/alert_rules/prometheus",
+                metrics_rules_dir="./src/prometheus_alert_rules",
                 logs_rules_dir="./src/alert_rules/loki",
                 recurse_rules_dirs=True,
                 dashboard_dirs=["./src/grafana_dashboards"],
