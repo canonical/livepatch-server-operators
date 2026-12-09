@@ -25,14 +25,19 @@ server's `/debug/info` endpoint once per minute.
 
 ### Remove the database relation first
 
-The [legacy Livepatch Server K8s charm's](https://charmhub.io/canonical-livepatch-server-k8s?channel=legacy/edge) `database` endpoint was renamed to `postgresql`, so Juju refuses to refresh while it is related (`cannot upgrade application ... would break relation "<app>:database postgresql-k8s:database"`). Remove the relation before refreshing, then integrate PostgreSQL again through the new endpoint. Back up the database first.
-The same applies to the legacy `log-proxy` and `send-traces` endpoints (now `logging` and `tracing`), if they are related.
+The [legacy Livepatch Server K8s charm's](https://charmhub.io/canonical-livepatch-server-k8s?channel=legacy/edge) `database` endpoint was renamed to `postgresql`, so Juju refuses to refresh while it is related (`cannot upgrade application ... would break relation "<app>:database postgresql-k8s:database"`). Back up the database, remove the relation, refresh, and wait for the new charm to start before integrating the **same PostgreSQL application** through the new endpoint. New `postgresql` relations request the database name `livepatch-server`, so the provider can reconnect the charm to the existing data.
+
+**Avoid upgrading from the legacy charm to 12-factor v2.7.2 revisions 105 (Ubuntu 24.04) and 106 (Ubuntu 26.04)** when the application is not named `livepatch-server`. These revisions request a database named after the Juju application instead. Use a revision that requests `livepatch-server` for new PostgreSQL relations. Check available revisions with `juju info canonical-livepatch-server-k8s` before refreshing.
+
+If related, the legacy `log-proxy` and `send-traces` endpoints (now `logging` and `tracing`) must also be removed before refreshing.
 
 ```sh
 juju remove-relation canonical-livepatch-server-k8s:database postgresql-k8s:database
-# refresh the charm
+# Refresh the charm and wait for it to start before integrating.
 juju integrate canonical-livepatch-server-k8s:postgresql postgresql-k8s:database
 ```
+
+> **Already using a 12-factor charm?** Revisions 105 and 106 requested a database named after the Juju application. Re-creating the PostgreSQL relation with a charm that requests `livepatch-server` may switch to a database containing different data or no data. Back up both databases and plan any necessary migration before re-integrating. Refreshing the charm does not automatically merge or recover data.
 
 ### Legacy containers
 
@@ -49,14 +54,14 @@ If the unit is still blocked after trusting, or if the pod keeps crash-looping b
 
 ### Database
 
-Livepatch server requires integration with a PostgreSQL charm via the `database` endpoint. As an example, users can deploy a [PostgreSQL](https://charmhub.io/postgresql-k8s) database and integrate it with Livepatch as follows:
+Livepatch server requires integration with a PostgreSQL charm via the `postgresql` endpoint. As an example, users can deploy a [PostgreSQL](https://charmhub.io/postgresql-k8s) database and integrate it with Livepatch as follows:
 
 ```sh
 juju deploy postgresql-k8s --trust
-juju integrate canonical-livepatch-server-k8s:database postgresql-k8s:database
+juju integrate canonical-livepatch-server-k8s:postgresql postgresql-k8s:database
 ```
 
-There is also an endpoint, named `database-legacy`, which can be used with PostgreSQL charm's legacy endpoint, `db` . But it is strongly recommended that users integrate with the `database` endpoint mentioned earlier.
+There is also an endpoint, named `database-legacy`, which can be used with PostgreSQL charm's legacy endpoint, `db`. But it is strongly recommended that users integrate with the `postgresql` endpoint mentioned earlier.
 
 ### Nginx ingress (`nginx-route`)
 

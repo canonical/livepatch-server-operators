@@ -35,6 +35,9 @@ from paas_charm.databases import PaaSDatabaseRequires
 from paas_charm.exceptions import CharmConfigInvalidError
 from paas_charm.utils import config_get_with_secret
 
+DATABASE_NAME = "livepatch-server"
+
+
 # paas_charm's make_database_requirers iterates through all relations in
 # metadata matching SUPPORTED_DB_INTERFACES and attempts to instantiate a
 # PaaSDatabaseRequires for each. When a charm defines an additional relation
@@ -42,7 +45,6 @@ from paas_charm.utils import config_get_with_secret
 # make_database_requirers maps it to the same key 'postgresql' and creates
 # a duplicate PaaSDatabaseRequires object, raising a RuntimeError.
 # We patch make_database_requirers to only create requirers for standard relation names.
-_orig_make_database_requirers = paas_charm.databases.make_database_requirers
 
 
 def _patched_make_database_requirers(
@@ -56,7 +58,7 @@ def _patched_make_database_requirers(
                 databases[req_name] = PaaSDatabaseRequires(
                     charm,
                     relation_name=req_name,
-                    database_name=database_name,
+                    database_name=DATABASE_NAME if req_name == "postgresql" else database_name,
                 )
     return databases
 
@@ -80,7 +82,6 @@ CVE_CATALOG_RELATION = "cve-catalog"
 PRO_AIRGAPPED_SERVER_RELATION = "pro-airgapped-server"
 SEND_OTLP_RELATION = "send-otlp"
 DATABASE_LEGACY_RELATION = "database-legacy"
-DATABASE_LEGACY_NAME = "livepatch-server"
 SECRET_STORAGE_RELATION = "secret-storage"
 SCHEMA_TOOL_PATH = "/usr/local/bin/livepatch-schema-tool"
 OTEL_METRICS_ENABLED_OPTION = "otel-metrics.enabled"
@@ -535,13 +536,13 @@ class LivepatchCharm(paas_charm.go.Charm):
             self.unit.status = ops.BlockedStatus("cannot relate to both `postgresql` and `database-legacy`; remove one")
             return
         if self.unit.is_leader():
-            event.database = DATABASE_LEGACY_NAME
-        elif event.database != DATABASE_LEGACY_NAME:
+            event.database = DATABASE_NAME
+        elif event.database != DATABASE_NAME:
             event.defer()
 
     def _on_legacy_db_master_changed(self, event: pgsql.MasterChangedEvent) -> None:
         """Handle the legacy database's primary unit connection info changing."""
-        if event.database != DATABASE_LEGACY_NAME:
+        if event.database != DATABASE_NAME:
             return
         if not self.unit.is_leader():
             return

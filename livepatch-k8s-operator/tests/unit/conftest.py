@@ -48,7 +48,7 @@ def postgresql_relation(**remote_app_data) -> testing.Relation:
         "endpoints": "postgresql-primary.test-model.svc.cluster.local:5432",
         "username": "livepatch",
         "password": "test-password",  # nosec B105
-        "database": "canonical-livepatch-server-k8s",
+        "database": "livepatch-server",
     }
     data.update(remote_app_data)
     return testing.Relation(endpoint="postgresql", interface="postgresql_client", remote_app_data=data)
@@ -56,10 +56,7 @@ def postgresql_relation(**remote_app_data) -> testing.Relation:
 
 # The connection string that `postgresql_relation()`'s defaults resolve to; this is
 # what `LP_DATABASE_CONNECTION_STRING`/`POSTGRESQL_DB_CONNECT_STRING` will contain.
-MAIN_DSN = (
-    "postgresql://livepatch:test-password"
-    "@postgresql-primary.test-model.svc.cluster.local:5432/canonical-livepatch-server-k8s"
-)
+MAIN_DSN = "postgresql://livepatch:test-password@postgresql-primary.test-model.svc.cluster.local:5432/livepatch-server"
 
 
 def metrics_db_relation(**remote_app_data) -> testing.Relation:
