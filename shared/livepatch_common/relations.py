@@ -16,11 +16,10 @@ from urllib.parse import ParseResult, urlunparse
 
 logger = logging.getLogger(__name__)
 
-DATABASE_NAME = "livepatch"
 METRICS_DB_NAME = "livepatch-metrics-db"
 
 
-def build_database_uri(username: str, password: str, endpoints: str, db_name: str = DATABASE_NAME) -> str:
+def build_database_uri(username: str, password: str, endpoints: str, db_name: str) -> str:
     """Compose a PostgreSQL connection string from database relation data.
 
     Args:

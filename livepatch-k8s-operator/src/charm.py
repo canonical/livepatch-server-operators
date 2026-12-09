@@ -39,14 +39,18 @@ from legacy_containers import NotTrustedError, remove_legacy_containers
 from livepatch_common.config import SECRET_FALLBACK_OPTIONS, SECRET_GROUPS, SECRET_VALUE_KEY
 from livepatch_common.config_migration import handle_migration_action
 from livepatch_common.contracts import get_machine_token, get_proxy_dict, get_resource_token
-from livepatch_common.relations import cve_source_url, otlp_metrics_endpoint, pro_airgapped_server_address
+from livepatch_common.relations import (
+    METRICS_DB_NAME,
+    cve_source_url,
+    otlp_metrics_endpoint,
+    pro_airgapped_server_address,
+)
 from livepatch_common.trusted_ca import TRUSTED_CA_FILENAME, decode_contracts_ca
 from log_redactor import setup_log_redaction
 
 logger = logging.getLogger(__name__)
 
 DATABASE_NAME = "livepatch-server"
-METRICS_DB_NAME = "livepatch-metrics-db"
 METRICS_DB_RELATION = "metrics-db"
 CVE_CATALOG_RELATION = "cve-catalog"
 PRO_AIRGAPPED_SERVER_RELATION = "pro-airgapped-server"

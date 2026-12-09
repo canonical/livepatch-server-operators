@@ -27,10 +27,11 @@ from ops.charm import CharmBase, CollectStatusEvent
 
 import relations
 from config import OPT_SERVER_ADDRESS, parse_server_port
-from livepatch_common.relations import DATABASE_NAME, strip_query_parameters
+from livepatch_common.relations import strip_query_parameters
 from log_redactor import setup_log_redaction
 from reconciler import MachineReconciler
 from relations import (
+    DATABASE_NAME,
     DATABASE_RELATION,
     DATABASE_RELATION_LEGACY,
     METRICS_DB_NAME,
