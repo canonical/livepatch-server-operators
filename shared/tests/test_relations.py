@@ -13,12 +13,12 @@ from livepatch_common.relations import (
 
 
 def test_build_database_uri_uses_first_endpoint():
-    uri = build_database_uri("user", "pass", "host:5432,host2:5432")
+    uri = build_database_uri("user", "pass", "host:5432,host2:5432", db_name="livepatch")
     assert uri == "postgresql://user:pass@host:5432/livepatch"
 
 
 def test_build_database_uri_escapes_credentials():
-    uri = build_database_uri("user@corp", "p@ss:w/rd", "host:5432")
+    uri = build_database_uri("user@corp", "p@ss:w/rd", "host:5432", db_name="livepatch")
     assert uri == "postgresql://user%40corp:p%40ss%3Aw%2Frd@host:5432/livepatch"
 
 
@@ -152,5 +152,7 @@ def test_otlp_metrics_endpoint_malformed_list_falls_back_to_flat():
 
 def test_build_database_uri_attributes_not_ops_tied():
     # The shared helpers must not require any ops objects; only plain mappings.
-    assert isinstance(build_database_uri("u", "p", "h"), str)
-    assert build_database_uri("u", "p", "h") == strip_query_parameters(build_database_uri("u", "p", "h") + "?x=1")
+    assert isinstance(build_database_uri("u", "p", "h", "db"), str)
+    assert build_database_uri("u", "p", "h", "db") == strip_query_parameters(
+        build_database_uri("u", "p", "h", "db") + "?x=1"
+    )

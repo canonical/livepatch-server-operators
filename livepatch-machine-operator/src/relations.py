@@ -15,7 +15,11 @@ from typing import Any, Optional, Tuple
 
 from ops.model import ModelError, Relation
 
-from livepatch_common.relations import build_database_uri, cve_source_url
+from livepatch_common.relations import (
+    METRICS_DB_NAME,
+    build_database_uri,
+    cve_source_url,
+)
 from livepatch_common.relations import otlp_metrics_endpoint as otlp_endpoint_from_data
 from livepatch_common.relations import (
     pro_airgapped_server_address as airgapped_address_from_data,
@@ -23,9 +27,9 @@ from livepatch_common.relations import (
 
 logger = logging.getLogger(__name__)
 
+DATABASE_NAME = "livepatch"
 DATABASE_RELATION = "database"
 DATABASE_RELATION_LEGACY = "database-legacy"
-METRICS_DB_NAME = "livepatch-metrics-db"
 METRICS_DB_RELATION = "metrics-db"
 CVE_CATALOG_RELATION = "cve-catalog"
 SEND_OTLP_RELATION = "send-otlp"
@@ -100,7 +104,7 @@ def database_uri(database: Any) -> Optional[str]:
         password = fields.get("password")
         endpoints = fields.get("endpoints")
         if username and password and endpoints:
-            return build_database_uri(username, password, endpoints)
+            return build_database_uri(username, password, endpoints, db_name=DATABASE_NAME)
     return None
 
 

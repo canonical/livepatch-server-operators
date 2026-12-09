@@ -35,52 +35,27 @@ from paas_charm.databases import PaaSDatabaseRequires
 from paas_charm.exceptions import CharmConfigInvalidError
 from paas_charm.utils import config_get_with_secret
 
-# paas_charm's make_database_requirers iterates through all relations in
-# metadata matching SUPPORTED_DB_INTERFACES and attempts to instantiate a
-# PaaSDatabaseRequires for each. When a charm defines an additional relation
-# with the same interface (like `metrics-db: interface: postgresql_client`),
-# make_database_requirers maps it to the same key 'postgresql' and creates
-# a duplicate PaaSDatabaseRequires object, raising a RuntimeError.
-# We patch make_database_requirers to only create requirers for standard relation names.
-_orig_make_database_requirers = paas_charm.databases.make_database_requirers
-
-
-def _patched_make_database_requirers(
-    charm: ops.CharmBase, database_name: str
-) -> typing.Dict[str, PaaSDatabaseRequires]:
-    databases: dict[str, PaaSDatabaseRequires] = {}
-    for req_name, require in charm.framework.meta.requires.items():
-        if require.interface_name in paas_charm.databases.SUPPORTED_DB_INTERFACES:
-            expected_name = paas_charm.databases.SUPPORTED_DB_INTERFACES[require.interface_name]
-            if req_name == expected_name and req_name not in databases:
-                databases[req_name] = PaaSDatabaseRequires(
-                    charm,
-                    relation_name=req_name,
-                    database_name=database_name,
-                )
-    return databases
-
-
-paas_charm.databases.make_database_requirers = _patched_make_database_requirers
-paas_charm.charm.make_database_requirers = _patched_make_database_requirers
-
 from legacy_containers import NotTrustedError, remove_legacy_containers
 from livepatch_common.config import SECRET_FALLBACK_OPTIONS, SECRET_GROUPS, SECRET_VALUE_KEY
 from livepatch_common.config_migration import handle_migration_action
 from livepatch_common.contracts import get_machine_token, get_proxy_dict, get_resource_token
-from livepatch_common.relations import cve_source_url, otlp_metrics_endpoint, pro_airgapped_server_address
+from livepatch_common.relations import (
+    METRICS_DB_NAME,
+    cve_source_url,
+    otlp_metrics_endpoint,
+    pro_airgapped_server_address,
+)
 from livepatch_common.trusted_ca import TRUSTED_CA_FILENAME, decode_contracts_ca
 from log_redactor import setup_log_redaction
 
 logger = logging.getLogger(__name__)
 
-METRICS_DB_NAME = "livepatch-metrics-db"
+DATABASE_NAME = "livepatch-server"
 METRICS_DB_RELATION = "metrics-db"
 CVE_CATALOG_RELATION = "cve-catalog"
 PRO_AIRGAPPED_SERVER_RELATION = "pro-airgapped-server"
 SEND_OTLP_RELATION = "send-otlp"
 DATABASE_LEGACY_RELATION = "database-legacy"
-DATABASE_LEGACY_NAME = "livepatch-server"
 SECRET_STORAGE_RELATION = "secret-storage"
 SCHEMA_TOOL_PATH = "/usr/local/bin/livepatch-schema-tool"
 OTEL_METRICS_ENABLED_OPTION = "otel-metrics.enabled"
@@ -94,6 +69,33 @@ RESOURCE_TOKEN_SECRET_LABEL = "patch-sync-resource-token"
 # Juju secret label used to persist the legacy (pgsql interface) database
 # connection string. Same reasoning as RESOURCE_TOKEN_SECRET_LABEL above.
 LEGACY_DB_SECRET_LABEL = "legacy-database-connection-string"
+
+
+# paas_charm's make_database_requirers iterates through all relations in
+# metadata matching SUPPORTED_DB_INTERFACES and attempts to instantiate a
+# PaaSDatabaseRequires for each. When a charm defines an additional relation
+# with the same interface (like `metrics-db: interface: postgresql_client`),
+# make_database_requirers maps it to the same key 'postgresql' and creates
+# a duplicate PaaSDatabaseRequires object, raising a RuntimeError.
+# We patch make_database_requirers to only create requirers for standard relation names.
+def _patched_make_database_requirers(
+    charm: ops.CharmBase, database_name: str
+) -> typing.Dict[str, PaaSDatabaseRequires]:
+    databases: dict[str, PaaSDatabaseRequires] = {}
+    for req_name, require in charm.framework.meta.requires.items():
+        if require.interface_name in paas_charm.databases.SUPPORTED_DB_INTERFACES:
+            expected_name = paas_charm.databases.SUPPORTED_DB_INTERFACES[require.interface_name]
+            if req_name == expected_name and req_name not in databases:
+                databases[req_name] = PaaSDatabaseRequires(
+                    charm,
+                    relation_name=req_name,
+                    database_name=DATABASE_NAME if req_name == "postgresql" else database_name,
+                )
+    return databases
+
+
+paas_charm.databases.make_database_requirers = _patched_make_database_requirers
+paas_charm.charm.make_database_requirers = _patched_make_database_requirers
 
 
 def _udc_key(option: str) -> str:
@@ -535,13 +537,13 @@ class LivepatchCharm(paas_charm.go.Charm):
             self.unit.status = ops.BlockedStatus("cannot relate to both `postgresql` and `database-legacy`; remove one")
             return
         if self.unit.is_leader():
-            event.database = DATABASE_LEGACY_NAME
-        elif event.database != DATABASE_LEGACY_NAME:
+            event.database = DATABASE_NAME
+        elif event.database != DATABASE_NAME:
             event.defer()
 
     def _on_legacy_db_master_changed(self, event: pgsql.MasterChangedEvent) -> None:
         """Handle the legacy database's primary unit connection info changing."""
-        if event.database != DATABASE_LEGACY_NAME:
+        if event.database != DATABASE_NAME:
             return
         if not self.unit.is_leader():
             return

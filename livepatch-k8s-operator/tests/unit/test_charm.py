@@ -39,6 +39,7 @@ def test_config_changed_reaches_active_with_expected_env(context, base_state):
     assert state_out.unit_status == testing.ActiveStatus()
     env = state_out.get_container(APP_CONTAINER).plan.services[SERVICE_NAME].environment
     assert env["LP_DATABASE_CONNECTION_STRING"] == MAIN_DSN
+    assert env["POSTGRESQL_DB_CONNECT_STRING"] == MAIN_DSN
     assert env["LP_SERVER_IS_LEADER"] == "true"
     assert env["LIVEPATCH_CONFIG_LOCATION"] == "/etc/livepatch.yaml"
     assert env["LP_SERVER_SERVER_ADDRESS"] == ":8080"
