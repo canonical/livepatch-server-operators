@@ -33,7 +33,25 @@ If related, the legacy `log-proxy` and `send-traces` endpoints (now `logging` an
 
 ```sh
 juju remove-relation canonical-livepatch-server-k8s:database postgresql-k8s:database
-# Refresh the charm and wait for it to start before integrating.
+```
+
+Refresh to a revision that requests the `livepatch-server` database name (see
+`juju info canonical-livepatch-server-k8s`; avoid revisions 105 and 106 as
+noted above). Replace `REVISION_NUMBER` with the chosen revision:
+
+```sh
+juju refresh canonical-livepatch-server-k8s --revision REVISION_NUMBER
+```
+
+Optionally confirm the unit is active before re-integrating:
+
+```sh
+juju status --watch 5s
+```
+
+Recreate the relation with the same PostgreSQL application:
+
+```sh
 juju integrate canonical-livepatch-server-k8s:postgresql postgresql-k8s:database
 ```
 
