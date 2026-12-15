@@ -65,6 +65,8 @@ OPT_IN_SUITES: dict[str, Suite] = {
         tasks={"test_timescale_db"},
         paths=[
             "livepatch-*-operator/tests/integration/test_timescale_db.py",
+            # metrics-db uses DatabaseRequires from this library in both charms.
+            "livepatch-*-operator/lib/charms/data_platform_libs/v0/data_interfaces.py",
         ],
     ),
 }

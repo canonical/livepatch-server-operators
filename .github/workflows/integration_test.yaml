@@ -149,11 +149,10 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      # Reads changed files and adds suite labels.
-      # Fork PRs get a read-only token, so labelling is skipped with a warning.
-      pull-requests: write
+      pull-requests: read
     outputs:
       matrix: ${{ steps.matrix.outputs.matrix }}
+      auto-labels: ${{ steps.matrix.outputs.auto-labels }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -196,12 +195,19 @@ jobs:
           echo "auto-labels=$(paste -sd, "$RUNNER_TEMP/auto-labels.txt" 2>/dev/null)" >> "$GITHUB_OUTPUT"
           echo "Test matrix: $matrix"
 
-      - name: Label PR with path-enabled suites
-        if: steps.matrix.outputs.auto-labels != ''
+  label-pr:
+    name: Label PR with path-enabled suites
+    needs: test-matrix
+    if: needs.test-matrix.outputs.auto-labels != ''
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Add suite labels
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          LABELS: ${{ steps.matrix.outputs.auto-labels }}
+          LABELS: ${{ needs.test-matrix.outputs.auto-labels }}
         run: |
           gh pr edit "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --add-label "$LABELS" \
             || echo "::warning::Could not add labels $LABELS; the suites still run."
