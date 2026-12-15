@@ -135,9 +135,8 @@ scaling and upgrade suites. The suites for the optional relations are opt-in:
 - **Adding a suite:** add it to `OPT_IN_SUITES` in
   `.github/scripts/filter_test_matrix.py` (test module names without `.py`),
   create its `ci:<suite>` label in the repo, and add a row to the table above.
-- **Before publishing:** run the "Integration tests" workflow by hand
-  (`workflow_dispatch`), which runs every suite. `publish.yaml` uses the newest
-  successful run for the commit's tree, and a PR run may have skipped suites.
+- **Publishing:** every push to `main` runs every suite, and `publish.yaml`
+  only publishes from those runs, never from a PR run.
 
 ## License
 

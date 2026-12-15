@@ -19,8 +19,9 @@ name: Integration tests
 on:
   pull_request:
     types: [opened, synchronize, reopened, labeled]
-  # Runs every suite; use before publishing.
-  workflow_dispatch:
+  # Runs every suite; publish.yaml only uses these runs.
+  push:
+    branches: [main]
 
 # New pushes and `ci:*` labels cancel the PR's running tests; other labels don't.
 concurrency:
