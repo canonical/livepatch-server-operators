@@ -123,3 +123,4 @@ def test_cleanup(juju: jubilant.Juju):
     if OTEL_COLLECTOR_APP in juju.status().apps:
         juju.remove_application(OTEL_COLLECTOR_APP)
         wait_for_app_removed(juju, OTEL_COLLECTOR_APP)
+# label test
