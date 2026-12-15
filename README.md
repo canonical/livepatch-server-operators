@@ -143,3 +143,4 @@ scaling and upgrade suites. The suites for the optional relations are opt-in:
 
 These charms are distributed under the Apache License, Version 2.0.
 See [LICENSE](LICENSE) for details.
+<!-- label test -->
