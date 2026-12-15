@@ -108,6 +108,37 @@ make unit-test-shared    # shared/tests against shared/livepatch_common
 make unit-test-k8s       # livepatch-k8s-operator
 make unit-test-machine   # livepatch-machine-operator
 ```
+
+### Integration tests in CI
+
+Every PR runs the integration suites that cover what Livepatch needs: the
+database and the pro-airgapped relation, plus the core charm, config, action,
+scaling and upgrade suites. The suites for the optional relations are opt-in:
+
+| Label             | Suites                                   |
+| ----------------- | ---------------------------------------- |
+| `ci:otlp`         | `test_otlp` (k8s, machine cross-model)   |
+| `ci:ingress`      | `test_ingress` (k8s, machine)            |
+| `ci:timescaledb`  | `test_timescale_db` (k8s, machine)       |
+| `ci:all`          | all of the above                         |
+
+- **Labels:** add them when you open the PR or later; adding a `ci:*` label
+  re-runs the tests.
+- **Automatic:** a suite also runs when the PR changes its test files or its
+  vendored charm library, and every suite runs when the shared test plumbing
+  (workflow, `spread.yaml`, conftest/helpers) changes.
+- **Auto-added labels:** when files turn a suite on, CI adds its label to the
+  PR (not on fork PRs). The label stays until you remove it.
+- **Relation code needs a manual label:** relation handling in each charm's
+  `src/` and in `shared/livepatch_common/relations.py` is mixed with the core
+  relations, so label the PR yourself when you change it.
+- **Adding a suite:** add it to `OPT_IN_SUITES` in
+  `.github/scripts/filter_test_matrix.py` (test module names without `.py`),
+  create its `ci:<suite>` label in the repo, and add a row to the table above.
+- **Before publishing:** run the "Integration tests" workflow by hand
+  (`workflow_dispatch`), which runs every suite. `publish.yaml` uses the newest
+  successful run for the commit's tree, and a PR run may have skipped suites.
+
 ## License
 
 These charms are distributed under the Apache License, Version 2.0.
