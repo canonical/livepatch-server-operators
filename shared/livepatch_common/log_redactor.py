@@ -59,9 +59,9 @@ _KV_PATTERN = re.compile(
     r"(?:"
     # Backslash-escaped characters (including the quote itself) are consumed
     # as part of the value so an escaped quote cannot end the match early.
-    r"(?P<q>['\"])(?P<qv>(?:\\.|(?!(?P=q))[^\\])*)(?P=q)" r"|"
+    r"(?P<q>['\"])(?P<qv>(?:\\.|(?!(?P=q))[^\\])*)(?P=q)|"
     # An unterminated opening quote must not stop the unquoted value matching.
-    r"['\"]?(?P<uv>[^\s'\"]+)" r")",
+    r"['\"]?(?P<uv>[^\s'\"]+))",
     re.IGNORECASE,
 )
 

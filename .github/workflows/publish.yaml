@@ -37,22 +37,19 @@ jobs:
     outputs:
       run-id: ${{ steps.resolve.outputs.run-id }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Checkout charm-ci scripts
-        uses: actions/checkout@v4
-        with:
-          repository: canonical/charm-ci
-          ref: ${{ env.OPCLI_GIT_REF }}
-          path: .charm-ci
-
       - name: Resolve integration-test run
         id: resolve
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          INPUT_WORKFLOW_FILE: integration_test.yaml
-        run: .charm-ci/.github/scripts/resolve-run.sh
+        run: |
+          run_id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow integration_test.yaml \
+            --commit "$GITHUB_SHA" --event push --status success --limit 1 \
+            --json databaseId --jq '.[0].databaseId // empty')
+          if [ -z "$run_id" ]; then
+            echo "::error::No successful integration test run on a push of $GITHUB_SHA."
+            exit 1
+          fi
+          echo "run-id=$run_id" >> "$GITHUB_OUTPUT"
 
   publish:
     name: Publish

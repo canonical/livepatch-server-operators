@@ -18,6 +18,18 @@ name: Integration tests
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
+  # Runs every suite; publish.yaml only uses these runs.
+  push:
+    branches: [main]
+
+# New pushes and `ci:*` labels cancel the PR's running tests; other labels don't.
+concurrency:
+  group: >-
+    ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}${{
+    github.event.action == 'labeled' && !startsWith(github.event.label.name, 'ci:')
+    && format('-ignored-{0}', github.run_id) || '' }}
+  cancel-in-progress: true
 
 env:
   # charm-ci v1.0.1
@@ -28,6 +40,7 @@ env:
 jobs:
   build-matrix:
     name: Build matrix
+    if: github.event.action != 'labeled' || startsWith(github.event.label.name, 'ci:')
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -133,11 +146,14 @@ jobs:
 
   test-matrix:
     name: Test matrix
+    if: github.event.action != 'labeled' || startsWith(github.event.label.name, 'ci:')
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      pull-requests: read
     outputs:
       matrix: ${{ steps.matrix.outputs.matrix }}
+      auto-labels: ${{ steps.matrix.outputs.auto-labels }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -159,10 +175,43 @@ jobs:
 
       - name: Generate test matrix
         id: matrix
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
         run: |
-          matrix=$(opcli spread jobs --include "$SPREAD_JOBS_INCLUDE")
+          full=$(opcli spread jobs --include "$SPREAD_JOBS_INCLUDE")
+          # PRs skip the opt-in suites unless labelled or their files change.
+          args=(--all)
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" \
+              --paginate --jq '.[].filename' > "$RUNNER_TEMP/changed-files.txt"
+            args=(--labels "$PR_LABELS"
+                  --changed-files "$RUNNER_TEMP/changed-files.txt"
+                  --auto-labels-out "$RUNNER_TEMP/auto-labels.txt")
+          fi
+          matrix=$(python3 .github/scripts/filter_test_matrix.py "${args[@]}" <<<"$full")
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          echo "auto-labels=$(paste -sd, "$RUNNER_TEMP/auto-labels.txt" 2>/dev/null)" >> "$GITHUB_OUTPUT"
           echo "Test matrix: $matrix"
+
+  label-pr:
+    name: Label PR with path-enabled suites
+    needs: test-matrix
+    if: needs.test-matrix.outputs.auto-labels != ''
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Add suite labels
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          LABELS: ${{ needs.test-matrix.outputs.auto-labels }}
+        run: |
+          gh pr edit "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --add-label "$LABELS" \
+            || echo "::warning::Could not add labels $LABELS; the suites still run."
 
   # Starts without waiting for the build so provisioning overlaps it; spread's
   # CI prepare waits for and downloads the build artifacts.
